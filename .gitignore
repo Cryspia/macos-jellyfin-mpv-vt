@@ -1,0 +1,25 @@
+# Generated test/benchmark media (recreate with the dev tooling; not part of the source)
+assets/test/
+
+# User-owned config: the working mpv.conf is created from mpv.conf.example on install and kept
+# across reinstalls / git pulls. Edit config/mpv/mpv.conf to customize; the .example stays tracked.
+config/mpv/mpv.conf
+
+# Optional plugin fetched at install time (Cryspia/mpv-dandanplay-danmaku)
+config/mpv/scripts/dandanplay/
+config/mpv/danmaku-config.json
+config/mpv/danmaku-settings.json
+config/mpv/danmaku-credentials.json
+
+# Build artifacts
+*.o
+src/vtcli/vtcli
+# Built dylibs are checked in under config/mpv/plugins and lib/ as release artifacts; ignore stray builds elsewhere
+src/vsvt/*.dylib
+
+# macOS cruft
+.DS_Store
+**/.DS_Store
+
+# Logs
+*.log

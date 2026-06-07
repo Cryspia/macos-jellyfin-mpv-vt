@@ -1,0 +1,27 @@
+#!/bin/zsh
+# MPV.app launcher — runs Homebrew mpv with the bundled VideoToolbox interp/super-res config.
+RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
+
+# Locate Homebrew (Apple Silicon or Intel), honoring an explicit HOMEBREW_PREFIX. No hard-coded path.
+BREW_PREFIX="${HOMEBREW_PREFIX:-}"
+if [ -z "$BREW_PREFIX" ]; then
+  for p in /opt/homebrew /usr/local; do [ -x "$p/bin/mpv" ] && BREW_PREFIX="$p" && break; done
+fi
+MPV="$BREW_PREFIX/bin/mpv"
+
+# Ensure python3 is reachable (the optional danmaku helper shells out to it); GUI launch PATH is minimal.
+[ -n "$BREW_PREFIX" ] && export PATH="$BREW_PREFIX/bin:$PATH"
+
+# Locate the vapoursynth package dir via glob (no PATH/python dependency under GUI launch).
+VSPKG="$(/bin/ls -d "$BREW_PREFIX"/Cellar/vapoursynth/*/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
+[ -z "$VSPKG" ] && VSPKG="$(/bin/ls -d "$BREW_PREFIX"/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
+if [ -n "$VSPKG" ]; then
+  # mpv dlopens 'libvapoursynth-script.dylib'; brew ships it as 'libvsscript.dylib'.
+  [ -e "$VSPKG/libvapoursynth-script.dylib" ] || ln -sf "$VSPKG/libvsscript.dylib" "$VSPKG/libvapoursynth-script.dylib" 2>/dev/null
+  export DYLD_LIBRARY_PATH="$VSPKG${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+fi
+
+[ -x "$MPV" ] || { osascript -e 'display alert "MPV.app" message "Homebrew mpv not found. Run: brew install mpv vapoursynth"'; exit 1; }
+
+exec "$MPV" --config-dir="$RES/config" --idle=yes --force-window=immediate \
+     --player-operation-mode=pseudo-gui "$@"

@@ -1,0 +1,24 @@
+# mpv.conf — VideoToolbox interpolation/super-res player config
+#
+# This is the stock config installed by default (every install ships the latest version of this file).
+# To customize: copy this to `config/mpv/mpv.conf` and edit that copy. Install will then use your
+# `config/mpv/mpv.conf` and leave it untouched (it is git-ignored, so it survives `git pull`); you are
+# then responsible for merging any changes from this template across version updates.
+#
+# vo=gpu (cocoa-cb, native macOS Metal) — reliable window handling incl. the idle window.
+# (gpu-next via MoltenVK/Vulkan can fail to show the idle window on macOS.) Our user shaders
+# (KrigBilateral/FSRCNNX) run on gpu too. Switch back to gpu-next only if you need its libplacebo extras.
+vo=gpu
+hwdec=videotoolbox
+
+# Chroma reconstruction to 4:4:4 with KrigBilateral, only when source chroma is subsampled
+# (the shader's //!WHEN CHROMA.w LUMA.w < gate). Runs on the native-chroma original frames.
+glsl-shaders="~~/shaders/KrigBilateral.glsl"
+
+# Interpolation (+ optional super-res) pipeline is applied by scripts/autovt.lua on file-load
+# (so it can be toggled at runtime with F9/F8). The .vpy keeps originals native and only
+# synthesizes the in-between frames (downscaling >1080p to stay realtime).
+
+# Presentation
+video-sync=audio
+keep-open=yes
