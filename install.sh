@@ -140,6 +140,25 @@ install_danmaku() {
     info "Danmaku installed. Keys: F10 toggle · Shift+F10 settings · Ctrl+F10 search."
 }
 
+# Refresh the danmaku plugin from upstream and re-deploy it into the already-installed apps + shim,
+# WITHOUT touching the Homebrew runtime, the venv, or the shim package. User danmaku settings and
+# credentials are preserved (install_danmaku only seeds example configs when they are absent).
+update_danmaku() {
+    install_danmaku
+    local src="$HERE/config/mpv/scripts/dandanplay"
+    for name in "MPV.app" "Jellyfin MPV Shim.app"; do
+        local d="$APPS/$name/Contents/Resources/config/scripts"
+        if [ -d "$APPS/$name" ]; then
+            rm -rf "$d/dandanplay"; mkdir -p "$d"; cp -R "$src" "$d/dandanplay"
+            codesign --force --deep --sign - "$APPS/$name" 2>/dev/null || true
+            info "refreshed danmaku in $name"
+        fi
+    done
+    # The shim re-syncs scripts from its app Resources on each launch; refresh its live copy now too.
+    [ -d "$SUPPORT/scripts" ] && { rm -rf "$SUPPORT/scripts/dandanplay"; cp -R "$src" "$SUPPORT/scripts/dandanplay"; }
+    info "Danmaku updated to the latest upstream. Relaunch the apps to pick it up."
+}
+
 uninstall() {
     info "Uninstalling (removing only what this installer added; credentials preserved)…"
     # Apps (unregister from LaunchServices first so no ghost entry lingers)
@@ -183,5 +202,6 @@ case "${1:-install}" in
         info "F9 = toggle interpolation · F8 = toggle super-resolution (choices are remembered)."
         ;;
     uninstall) uninstall ;;
-    *) die "usage: $0 [install [--danmaku] | uninstall]" ;;
+    update-danmaku) update_danmaku ;;
+    *) die "usage: $0 [install [--danmaku] | update-danmaku | uninstall]" ;;
 esac
