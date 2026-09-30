@@ -13,7 +13,7 @@ MPV="$BREW_PREFIX/bin/mpv"
 [ -n "$BREW_PREFIX" ] && export PATH="$BREW_PREFIX/bin:$PATH"
 
 # Locate the vapoursynth package dir via glob (no PATH/python dependency under GUI launch).
-VSPKG="$(/bin/ls -d "$BREW_PREFIX"/Cellar/vapoursynth/*/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
+VSPKG="$(/bin/ls -d "$BREW_PREFIX"/opt/vapoursynth/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
 [ -z "$VSPKG" ] && VSPKG="$(/bin/ls -d "$BREW_PREFIX"/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
 if [ -n "$VSPKG" ]; then
   # mpv dlopens 'libvapoursynth-script.dylib'; brew ships it as 'libvsscript.dylib'.

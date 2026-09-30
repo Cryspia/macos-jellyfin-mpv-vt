@@ -1,0 +1,10 @@
+# Tested macOS runtime; Shim 3 uses mpv/Pillow instead of Tk.
+jellyfin-mpv-shim[gui]==3.0.0
+jellyfin-apiclient-python==1.19.0
+python-mpv==1.0.8
+python-mpv-jsonipc==1.4.0
+pillow==12.3.0
+pystray==0.19.5
+pyobjc-core==12.2.2
+pyobjc-framework-Cocoa==12.2.2
+pyobjc-framework-Quartz==12.2.2

@@ -61,6 +61,20 @@ end
 local function apply()
     local w = mp.get_property_number("width") or 0
     local h = mp.get_property_number("height") or 0
+    -- Shim 3 also uses this player for its library UI, books and music.
+    -- Still images/cover art and audio-only items cannot feed the VT video pipeline.
+    local moving_video = false
+    for _, track in ipairs(mp.get_property_native("track-list") or {}) do
+        if track.type == "video" and track.selected and not track.image and not track.albumart then
+            moving_video = true
+            break
+        end
+    end
+    if not moving_video or w <= 0 or h <= 0 then
+        set_glsl(false)
+        mp.commandv("vf", "set", "")
+        return
+    end
     local px = w * h
     -- VT SuperResLL (ANE, 2x) for small sources; FSRCNNX GLSL (self-gated HD→display) otherwise.
     local want_vt_sr   = state.sr and h > 0 and math.max(w, h) <= 960

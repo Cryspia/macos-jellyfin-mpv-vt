@@ -45,7 +45,8 @@ manifest_add() { mkdir -p "$SUPPORT"; grep -qxF "$1" "$MANIFEST" 2>/dev/null || 
 brew_need() {
     local f="$1"
     if "$BREW" list "$f" >/dev/null 2>&1; then
-        info "$f already installed — leaving as-is"
+        info "upgrading $f if an update is available"
+        "$BREW" upgrade "$f"
     else
         info "installing $f"
         "$BREW" install "$f"
@@ -57,9 +58,10 @@ install_runtime() {
     info "Installing Homebrew runtime (mpv + vapoursynth)…"
     brew_need mpv
     brew_need vapoursynth
+    brew_need python
     # mpv/libmpv dlopen 'libvapoursynth-script.dylib'; brew names it 'libvsscript.dylib'.
     local vspkg
-    vspkg="$(/bin/ls -d "$BREW_PREFIX"/Cellar/vapoursynth/*/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
+    vspkg="$(/bin/ls -d "$BREW_PREFIX"/opt/vapoursynth/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
     if [ -n "$vspkg" ] && [ ! -e "$vspkg/libvapoursynth-script.dylib" ] && [ -e "$vspkg/libvsscript.dylib" ]; then
         info "Creating libvapoursynth-script.dylib compat symlink"
         ln -sf "$vspkg/libvsscript.dylib" "$vspkg/libvapoursynth-script.dylib"
@@ -104,17 +106,23 @@ install_apps() {
 install_shim() {
     info "Installing jellyfin-mpv-shim into a venv at $VENV"
     mkdir -p "$SUPPORT"
-    # tkinter (server-setup window) — not pip-installable; brew ships it per python version.
-    local pyver; pyver="$("$BREW_PREFIX/bin/python3" -c 'import sys;print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-    brew_need "python-tk@$pyver"
+    # Shim 3 renders its GUI through mpv/Pillow; Tk is no longer required.
+    local python="$BREW_PREFIX/bin/python3"
+    local current_ver venv_ver
+    current_ver="$("$python" -c 'import sys;print(sys.version_info[:2])')"
+    venv_ver="$("$VENV/bin/python" -c 'import sys;print(sys.version_info[:2])' 2>/dev/null || true)"
+    # Homebrew can remove the interpreter an old venv points to during upgrades.
+    if [ -d "$VENV" ] && [ "$current_ver" != "$venv_ver" ]; then
+        info "Recreating the shim venv for the current Homebrew Python (config is kept)"
+        rm -rf "$VENV"
+    fi
     if [ ! -d "$VENV" ]; then
-        "$BREW_PREFIX/bin/python3" -m venv "$VENV"
+        "$python" -m venv "$VENV"
         manifest_add "venv:created"
     fi
-    "$VENV/bin/pip" install --quiet --upgrade pip
-    # jellyfin-mpv-shim + GUI deps: pillow (tray/trickplay images), pystray (menu-bar icon),
-    # pyobjc-framework-Cocoa (pystray's macOS NSStatusItem backend + our Dock-policy agent).
-    "$VENV/bin/pip" install --quiet --upgrade jellyfin-mpv-shim pillow pystray pyobjc-framework-Cocoa
+    "$VENV/bin/python" -m pip install --quiet --upgrade pip
+    "$VENV/bin/python" -m pip install --upgrade -r "$HERE/requirements-shim.txt"
+    "$VENV/bin/python" -m pip check
     info "Seeding shim mpv config (preserves existing conf.json)"
     cp -f  "$(mpv_conf_src)"           "$SUPPORT/mpv.conf"
     cp -fR "$HERE/config/mpv/scripts" "$HERE/config/mpv/shaders" "$HERE/config/mpv/plugins" "$SUPPORT/"
@@ -197,7 +205,9 @@ case "${1:-install}" in
         install_runtime
         # Download the optional danmaku bundle BEFORE seeding the apps/shim, so it flows into both.
         case " ${@} " in *" --danmaku "*) install_danmaku;; esac
-        install_apps; install_shim
+        info "Rebuilding VideoToolbox plugin with the active macOS SDK…"
+        "$HERE/src/vsvt/build.sh" "$HERE/config/mpv/plugins/libvsvt.dylib"
+        install_shim; install_apps
         info "Done. Apps in $APPS. Launch 'MPV' for local files, 'Jellyfin MPV Shim' to cast."
         info "F9 = toggle interpolation · F8 = toggle super-resolution (choices are remembered)."
         ;;

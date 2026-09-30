@@ -28,6 +28,7 @@
 - Apple Silicon Mac。
 - macOS 26 或更新(超分需要 macOS 26;插帧需要 15.4+)。
 - [Homebrew](https://brew.sh)。
+- 带 macOS SDK 26+ 的 Xcode Command Line Tools（`xcode-select --install`）；安装时会重新编译 VT 插件。
 
 ## 安装
 
@@ -39,16 +40,27 @@ git clone https://github.com/Cryspia/macos-jellyfin-mpv-vt.git && cd macos-jelly
 
 安装脚本会:
 
-- 通过 Homebrew 安装 `mpv` 和 `vapoursynth`(仅在缺失时);
+- 通过 Homebrew 安装或升级 `mpv`、`vapoursynth` 和 Python;
 - 把 **MPV.app** 和 **Jellyfin MPV Shim.app** 复制到 `~/Applications`;
-- 为 `jellyfin-mpv-shim` 及其 GUI 依赖创建一个 Python 虚拟环境;
+- 创建或修复 Python 虚拟环境，并安装 `requirements-shim.txt` 指定的依赖（Shim 3 不再需要 Tk）;
+- 使用当前 SDK 重新编译 VideoToolbox 插件，最低部署版本保持为 macOS 26;
 - 带 `--danmaku` 时,下载并安装弹幕插件。
+
+再次运行 `./install.sh install` 即可升级已有安装。保留 `conf.json`、`cred.json` 和服务器登录信息；
+Python 小版本变化时仅重建受管理的虚拟环境。已有的 `python-tk` 不会被主动卸载，但 Shim 3 不再使用它。
+
+已验证版本：Shim 3.0.0、Jellyfin API Client 1.19.0、python-mpv 1.0.8、python-mpv-jsonipc 1.4.0、
+Pillow 12.3.0、pystray 0.19.5、PyObjC Cocoa/Quartz 12.2.2。Homebrew 提供当前稳定运行时
+（本机验证：mpv 0.41.0、VapourSynth R80、Python 3.14.7）。
+VideoToolbox 随 macOS 更新，无法通过 pip 或 Homebrew 单独升级。插件使用系统默认插帧算法修订版，
+明确选择 2× 和 NV12 低延迟超分，避免新版 SDK 的能力列表改变输出行为。媒体库静态图像和纯音频会跳过 VT 滤镜。
 
 ## 使用
 
 - **MPV.app** —— 打开后直接播放本机文件。
 - **Jellyfin MPV Shim.app** —— 启动后用**菜单栏图标**添加你的 Jellyfin 服务器;在 Jellyfin app 或网页端投屏到
-  "jellyfin-mpv-shim"。退出请用菜单栏图标里的 **Quit**。
+  "jellyfin-mpv-shim"。菜单中的 **Show Library Browser** / **Configure Servers** 会打开 mpv 渲染的新界面。
+  再次启动 app 会显示已有窗口；退出请用菜单栏图标里的 **Quit**。
 
 快捷键(两个 app 通用):
 

@@ -75,7 +75,7 @@ def _cargs(to_yuv):
 clip = src
 
 # ---- optional super-resolution (whole-image upscale for low-res sources; YUV-native, no matrix) ----
-if cfg["sr"] and fam == vs.YUV and src.format.bits_per_sample == 8 and max(W, H) <= 960:
+if cfg["sr"] and src.format.id == vs.YUV420P8 and max(W, H) <= 960:
     clip = core.vt.SuperResLL(clip)                  # 2x, YUV420P8 native, ~2ms
     W, H = clip.width, clip.height
 

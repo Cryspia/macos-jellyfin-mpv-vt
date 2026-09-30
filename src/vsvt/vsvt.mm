@@ -153,7 +153,7 @@ API_AVAILABLE(macos(15.4))
         [[VTFrameRateConversionConfiguration alloc] initWithFrameWidth:w frameHeight:h
             usePrecomputedFlow:NO qualityPrioritization:(q ? VTFrameRateConversionConfigurationQualityPrioritizationQuality
                                                            : VTFrameRateConversionConfigurationQualityPrioritizationNormal)
-            revision:VTFrameRateConversionConfigurationRevision1];
+            revision:VTFrameRateConversionConfiguration.defaultRevision];
     if (!cfg) { *err = [NSString stringWithFormat:@"VT config nil for %dx%d (dims out of range?)", w, h]; return nil; }
     _procs = [NSMutableArray array];
     _locks = [NSMutableArray array];
@@ -302,14 +302,17 @@ API_AVAILABLE(macos(26.0))
     _lock = [NSLock new];
     if (!VTLowLatencySuperResolutionScalerConfiguration.isSupported) { *err = @"VTLowLatencySuperResolutionScaler unsupported"; return nil; }
     NSArray<NSNumber*> *sf = [VTLowLatencySuperResolutionScalerConfiguration supportedScaleFactorsForFrameWidth:w frameHeight:h];
-    if (sf.count == 0) { *err = [NSString stringWithFormat:@"LowLatency SR: %dx%d unsupported (input must be <=960x960)", w, h]; return nil; }
-    float scale = sf.firstObject.floatValue; _scale = (int)scale;
+    // macOS 27 may advertise more scale factors. This filter promises exactly 2x.
+    if (![sf containsObject:@2.0f]) { *err = [NSString stringWithFormat:@"LowLatency SR: 2x unsupported for %dx%d", w, h]; return nil; }
+    float scale = 2.0f; _scale = 2;
     VTLowLatencySuperResolutionScalerConfiguration *cfg =
         [[VTLowLatencySuperResolutionScalerConfiguration alloc] initWithFrameWidth:w frameHeight:h scaleFactor:scale];
     _proc = [[VTFrameProcessor alloc] init];
     NSError *e = nil;
     if (![_proc startSessionWithConfiguration:cfg error:&e]) { *err = e.description ?: @"LL-SR startSession failed"; return nil; }
-    OSType fmt = cfg.frameSupportedPixelFormats.firstObject.unsignedIntValue;
+    // PackVS420toNV12 requires NV12, irrespective of the SDK's format ordering.
+    OSType fmt = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+    if (![cfg.frameSupportedPixelFormats containsObject:@(fmt)]) { *err = @"LL-SR does not support NV12 input"; return nil; }
     _srcPool = MakePoolFmt(cfg.sourcePixelBufferAttributes, w, h, fmt);          // source MUST come from this pool
     _dstPool = MakePoolFmt(cfg.destinationPixelBufferAttributes, (int)(w*scale), (int)(h*scale), fmt);
     if (!_srcPool || !_dstPool) { *err = @"LL-SR pool create failed"; return nil; }

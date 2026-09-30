@@ -12,11 +12,8 @@ if [ -z "$BREW_PREFIX" ]; then
   for p in /opt/homebrew /usr/local; do [ -x "$p/bin/brew" ] && BREW_PREFIX="$p" && break; done
 fi
 
-# Reap any stale instance of *our* shim + its mpv. An unclean quit (e.g. quitting from the Dock icon
-# instead of the menu-bar 'Quit') orphans these and blocks relaunch. Matching the venv/config-dir
-# paths keeps this scoped to our app and never touches an unrelated mpv/python.
-pkill -f "$VENV/bin/jellyfin-mpv-shim" 2>/dev/null
-pkill -f "config-dir=$SUPPORT" 2>/dev/null
+# Shim 3 manages its own single-instance lock. A second launch surfaces the library
+# browser; killing the existing process here would interrupt playback and shutdown.
 
 # Sync our pipeline config into the shim's config dir (idempotent; preserves conf.json credentials).
 mkdir -p "$SUPPORT"
@@ -31,7 +28,7 @@ cp -f  "$RES/config/vt.vpy"          "$SUPPORT/vt.vpy"
 # is minimal, so prepend Homebrew's bin or it dies with FileNotFoundError: 'mpv'.
 [ -n "$BREW_PREFIX" ] && export PATH="$BREW_PREFIX/bin:$PATH"
 
-# Carry our (LSUIElement) bundle identity to the Python/Tk children (also see the .pth agent below).
+# Carry our (LSUIElement) bundle identity to the Python/tray children (also see the .pth agent below).
 export __CFBundleIdentifier="com.cryspia.jellyfin-mpv-shim-vt"
 
 # mpv must dlopen 'libvapoursynth-script.dylib' (brew name: libvsscript.dylib) via DYLD_LIBRARY_PATH.
@@ -39,7 +36,7 @@ export __CFBundleIdentifier="com.cryspia.jellyfin-mpv-shim-vt"
 # (lost across the Python interpreter). So we hand the shim a tiny zsh wrapper as its mpv binary: the
 # wrapper re-establishes DYLD_LIBRARY_PATH itself (zsh keeps it) and then exec's the real mpv. This is
 # why the standalone MPV.app works (zsh->mpv directly) but the shim's Python->mpv path did not.
-VSPKG="$(/bin/ls -d "$BREW_PREFIX"/Cellar/vapoursynth/*/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
+VSPKG="$(/bin/ls -d "$BREW_PREFIX"/opt/vapoursynth/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
 [ -z "$VSPKG" ] && VSPKG="$(/bin/ls -d "$BREW_PREFIX"/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
 if [ -n "$VSPKG" ]; then
   [ -e "$VSPKG/libvapoursynth-script.dylib" ] || ln -sf "$VSPKG/libvsscript.dylib" "$VSPKG/libvapoursynth-script.dylib" 2>/dev/null
@@ -57,7 +54,7 @@ cat >"$MPVWRAP" <<'EOF'
 # interpreter spawns subprocesses) so mpv can dlopen libvapoursynth-script.dylib, then exec's mpv.
 P="${HOMEBREW_PREFIX:-}"
 if [ -z "$P" ]; then for d in /opt/homebrew /usr/local; do [ -x "$d/bin/mpv" ] && P="$d" && break; done; fi
-V="$(/bin/ls -d "$P"/Cellar/vapoursynth/*/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
+V="$(/bin/ls -d "$P"/opt/vapoursynth/libexec/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
 [ -z "$V" ] && V="$(/bin/ls -d "$P"/lib/python*/site-packages/vapoursynth 2>/dev/null | head -1)"
 if [ -n "$V" ]; then
   [ -e "$V/libvapoursynth-script.dylib" ] || ln -sf "$V/libvsscript.dylib" "$V/libvapoursynth-script.dylib" 2>/dev/null
@@ -78,13 +75,14 @@ d={}
 if os.path.exists(conf):
     try: d=json.load(open(conf))
     except Exception: d={}
-if d.get("mpv_ext_path")!=wrap:
+if d.get("mpv_ext_path")!=wrap or not d.get("mpv_ext"):
     d["mpv_ext_path"]=wrap
+    d["mpv_ext"]=True
     json.dump(d,open(conf,"w"),indent=4,sort_keys=True)
 PY
 fi
 
-# Make every shim Python process (main + pystray/Tk spawn children, which inherit the env) run as a
+# Make every shim Python process (main + pystray spawn children, which inherit the env) run as a
 # menu-bar Accessory app — kills the "Python rocket" Dock icon while keeping the menu-bar status item
 # and server window working. NOTE: a plain sitecustomize.py does NOT work — Homebrew Python ships its
 # own sitecustomize earlier on sys.path and shadows ours. So we use a .pth file (site.py exec's every
@@ -119,7 +117,7 @@ fi
 if [ -x "$VENV/bin/jellyfin-mpv-shim" ]; then
   LOG="$HOME/Library/Logs/JellyfinShim.log"; mkdir -p "$HOME/Library/Logs"
   export JELLYFIN_SHIM_AGENT=1
-  exec "$VENV/bin/jellyfin-mpv-shim" >>"$LOG" 2>&1
+  exec "$VENV/bin/jellyfin-mpv-shim" --config "$SUPPORT" --gui --minimized >>"$LOG" 2>&1
 fi
 osascript -e 'display alert "Jellyfin MPV Shim" message "Not installed yet. Run the project install.sh first (creates the venv + jellyfin-mpv-shim)."' 2>/dev/null
 exit 1
